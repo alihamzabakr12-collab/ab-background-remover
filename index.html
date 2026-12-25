@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudioCut — Advanced AI Background Remover</title>
+  <style>
+    :root {
+      --bg: #0c0f14;
+      --panel: #141922;
+      --panel-2: #1b2230;
+      --border: #2a3447;
+      --text: #eef2f7;
+      --muted: #93a1b5;
+      --accent: #4f8cff;
+      --accent-hover: #6aa0ff;
+      --danger: #ef4444;
+      --success: #10b981;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: 0.01em;
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(79, 140, 255, 0.16);
+      color: #9ec0ff;
+      border: 1px solid rgba(79, 140, 255, 0.35);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button, .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 13px;
+      border-radius: 9px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: 0.15s ease;
+    }
+
+    button:hover:not(:disabled), .btn:hover {
+      border-color: #465775;
+      background: #232c3e;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    button.active {
+      outline: 2px solid var(--accent);
+      background: rgba(79, 140, 255, 0.18);
+    }
+
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 16px;
+      padding: 16px 20px;
+      max-width: 1600px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 980px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .stage-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-height: 540px;
+      position: relative;
+    }
+
+    .dropzone {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 36px;
+      text-align: center;
+      border: 2px dashed var(--border);
+      margin: 18px;
+      border-radius: var(--radius);
+      transition: 0.15s ease;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(79, 140, 255, 0.08);
+    }
+
+    .canvas-stage {
+      flex: 1;
+      position: relative;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 18px;
+      user-select: none;
+    }
+
+    .canvas-stage.active { display: flex; }
+
+    .frame {
+      position: relative;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      border-radius: 6px;
+      overflow: hidden;
+      max-width: 100%;
+      max-height: 74vh;
+    }
+
+    .checker {
+      background-image:
+        linear-gradient(45deg, #252b36 25%, transparent 25%),
+        linear-gradient(-45deg, #252b36 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #252b36 75%),
+        linear-gradient(-45deg, transparent 75%, #252b36 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+      background-color: #181c24;
+    }
+
+    canvas {
+      display: block;
+      max-width: 100%;
+      max-height: 74vh;
+      width: auto;
+      height: auto;
+    }
+
+    #compareOverlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+    }
+
+    #compareOverlay.active { display: block; }
+
+    #splitLine {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      background: #fff;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+    }
+
+    #splitHandle {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #fff;
+      color: #0c0f14;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      cursor: ew-resize;
+      pointer-events: auto;
+    }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--panel-2);
+      border-top: 1px solid var(--border);
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .progress-track {
+      width: 180px;
+      height: 6px;
+      border-radius: 999px;
+      background: #0d1118;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.2s ease;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card h3 {
+      margin: 0;
+      font-size: 0.9rem;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .control {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.86rem;
+    }
+
+    .control-head {
+      display: flex;
+      justify-content: space-between;
+      color: var(--text);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .swatches {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+    }
+
+    .swatch {
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: 0;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    select, input[type="color"] {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 0.86rem;
+    }
+
+    input[type="color"] {
+      width: 44px;
+      height: 34px;
+      padding: 2px;
+      cursor: pointer;
+    }
+
+    .hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>StudioCut</span>
+      <span class="badge">Local AI • No Upload</span>
+    </div>
+    <div class="toolbar">
+      <label class="btn" for="fileInput">Open Image</label>
+      <input id="fileInput" type="file" accept="image/*" hidden />
+      <button id="runAiBtn" class="primary" disabled>Remove Background</button>
+      <button id="undoBtn" disabled>Undo</button>
+      <button id="redoBtn" disabled>Redo</button>
+      <button id="compareBtn" disabled>Split View</button>
+      <button id="exportBtn" class="primary" disabled>Export</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="stage-wrap">
+      <div id="dropzone" class="dropzone">
+        <p style="font-size: 1.1rem; font-weight: 600; margin: 0 0 6px;">Drop an image here or click Open Image</p>
+        <p class="hint" style="margin: 0;">Supports PNG, JPG, WEBP. First AI run downloads the ONNX model and caches it locally.</p>
+      </div>
+
+      <div id="canvasStage" class="canvas-stage">
+        <div id="frame" class="frame checker">
+          <canvas id="outputCanvas"></canvas>
+          <div id="compareOverlay">
+            <canvas id="originalCanvas"></canvas>
+            <div id="splitLine"></div>
+            <div id="splitHandle" title="Drag to compare">↔</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="status-bar">
+        <span id="statusText">Ready</span>
+        <div class="progress-track">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="card">
+        <h3>AI Model</h3>
+        <div class="control">
+          <label for="modelSelect">Quality / Speed</label>
+          <select id="modelSelect">
+            <option value="isnet_fp16" selected>ISNet FP16 (Balanced)</option>
+            <option value="isnet_quint8">ISNet Quint8 (Faster)</option>
+          </select>
+        </div>
+        <span class="hint">After initial AI segmentation, refine edges and masks without re-running the model.</span>
+      </div>
+
+      <div class="card">
+        <h3>Refine Edges &amp; Mask</h3>
+        <div class="control">
+          <div class="control-head"><span>Edge Feather</span><span id="featherVal">0.5px</span></div>
+          <input id="featherRange" type="range" min="0" max="12" step="0.5" value="0.5" />
+        </div>
+        <div class="control">
+          <div class="control-head"><span>Defringe / Shrink</span><span id="erodeVal">0px</span></div>
+          <input id="erodeRange" type="range" min="-6" max="8" step="1" value="0" />
+        </div>
+        <div class="control">
+          <div class="control-head"><span>Foreground Opacity</span><span id="opacityVal">100%</span></div>
+          <input id="opacityRange" type="range" min="0" max="100" step="1" value="100" />
+        </div>
+
+        <div class="mode-grid">
+          <button id="toolNone" class="active" data-tool="none">View</button>
+          <button id="toolRestore" data-tool="restore">Restore</button>
+          <button id="toolErase" data-tool="erase">Erase</button>
+        </div>
+
+        <div class="control">
+          <div class="control-head"><span>Brush Size</span><span id="brushVal">28px</span></div>
+          <input id="brushRange" type="range" min="4" max="140" step="2" value="28" />
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Background</h3>
+        <div class="row">
+          <select id="bgType" style="flex:1;">
+            <option value="transparent" selected>Transparent</option>
+            <option value="color">Solid Color</option>
+            <option value="gradient">Studio Gradient</option>
+            <option value="image">Custom Image</option>
+          </select>
+          <input id="bgColor" type="color" value="#ffffff" />
+        </div>
+        <div class="swatches">
+          <button class="swatch" data-bg="#ffffff" style="background:#ffffff"></button>
+          <button class="swatch" data-bg="#0f172a" style="background:#0f172a"></button>
+          <button class="swatch" data-bg="#ef4444" style="background:#ef4444"></button>
+          <button class="swatch" data-bg="#22c55e" style="background:#22c55e"></button>
+          <button class="swatch" data-bg="#3b82f6" style="background:#3b82f6"></button>
+          <button class="swatch" data-bg="#f59e0b" style="background:#f59e0b"></button>
+        </div>
+        <label class="btn" for="bgImageInput" style="justify-content:center;">Upload Background Image</label>
+        <input id="bgImageInput" type="file" accept="image/*" hidden />
+      </div>
+
+      <div class="card">
+        <h3>Export</h3>
+        <div class="row">
+          <select id="exportFormat" style="flex:1;">
+            <option value="image/png" selected>PNG (Alpha)</option>
+            <option value="image/webp">WEBP</option>
+            <option value="image/jpeg">JPEG (Flat)</option>
+          </select>
+          <input id="exportQuality" type="range" min="0.5" max="1" step="0.02" value="0.92" style="width:110px;" />
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module">
+    import imglyRemoveBackground from "https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm";
+
+    const els = {
+      fileInput: document.getElementById("fileInput"),
+      bgImageInput: document.getElementById("bgImageInput"),
+      dropzone: document.getElementById("dropzone"),
+      canvasStage: document.getElementById("canvasStage"),
+      frame: document.getElementById("frame"),
+      outputCanvas: document.getElementById("outputCanvas"),
+      originalCanvas: document.getElementById("originalCanvas"),
+      compareOverlay: document.getElementById("compareOverlay"),
+      splitLine: document.getElementById("splitLine"),
+      splitHandle: document.getElementById("splitHandle"),
+      runAiBtn: document.getElementById("runAiBtn"),
+      undoBtn: document.getElementById("undoBtn"),
+      redoBtn: document.getElementById("redoBtn"),
+      compareBtn: document.getElementById("compareBtn"),
+      exportBtn: document.getElementById("exportBtn"),
+      statusText: document.getElementById("statusText"),
+      progressFill: document.getElementById("progressFill"),
+      modelSelect: document.getElementById("modelSelect"),
+      featherRange: document.getElementById("featherRange"),
+      erodeRange: document.getElementById("erodeRange"),
+      opacityRange: document.getElementById("opacityRange"),
+      brushRange: document.getElementById("brushRange"),
+      featherVal: document.getElementById("featherVal"),
+      erodeVal: document.getElementById("erodeVal"),
+      opacityVal: document.getElementById("opacityVal"),
+      brushVal: document.getElementById("brushVal"),
+      bgType: document.getElementById("bgType"),
+      bgColor: document.getElementById("bgColor"),
+      bgImageInputLabel: document.querySelector('label[for="bgImageInput"]'),
+      exportFormat: document.getElementById("exportFormat"),
+      exportQuality: document.getElementById("exportQuality"),
+    };
+
+    const outCtx = els.outputCanvas.getContext("2d");
+    const origCtx = els.originalCanvas.getContext("2d");
+
+    // Offscreen buffers for source image, raw alpha mask, and custom BG
+    const sourceCanvas = document.createElement("canvas");
+    const sourceCtx = sourceCanvas.getContext("2d");
+    const maskCanvas = document.createElement("canvas");
+    const maskCtx = maskCanvas.getContext("2d");
+    const bgCanvas = document.createElement("canvas");
+    const bgCtx = bgCanvas.getContext("2d");
+
+    let sourceBlob = null;
+    let hasBgImage = false;
+    let activeTool = "none";
+    let isDrawing = false;
+    let lastPt = null;
+    let splitRatio = 0.5;
+    let isDraggingSplit = false;
+
+    const history = { stack: [], index: -1, max: 20 };
+
+    function setStatus(text, progress = null) {
+      els.statusText.textContent = text;
+      if (progress !== null) {
+        els.progressFill.style.width = `${Math.max(0, Math.min(100, progress))}%`;
+      }
+    }
+
+    function pushHistory() {
+      if (!maskCanvas.width || !maskCanvas.height) return;
+      const snap = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
+      history.stack = history.stack.slice(0, history.index + 1);
+      history.stack.push(snap);
+      if (history.stack.length > history.max) history.stack.shift();
+      history.index = history.stack.length - 1;
+      syncHistoryButtons();
+    }
+
+    function syncHistoryButtons() {
+      els.undoBtn.disabled = history.index <= 0;
+      els.redoBtn.disabled = history.index >= history.stack.length - 1;
+    }
+
+    function loadImageFromFile(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          resolve(img);
+        };
+        img.onerror = reject;
+        img.src = url;
+      });
+    }
+
+    async function handleSourceFile(file) {
+      if (!file || !file.type.startsWith("image/")) return;
+      sourceBlob = file;
+      const img = await loadImageFromFile(file);
+
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      for (const c of [sourceCanvas, maskCanvas, bgCanvas, els.outputCanvas, els.originalCanvas]) {
+        c.width = w;
+        c.height = h;
+      }
+
+      sourceCtx.clearRect(0, 0, w, h);
+      sourceCtx.drawImage(img, 0, 0);
+
+      origCtx.clearRect(0, 0, w, h);
+      origCtx.drawImage(img, 0, 0);
+
+      // Default full-opaque mask until AI runs
+      maskCtx.globalCompositeOperation = "source-over";
+      maskCtx.fillStyle = "#ffffff";
+      maskCtx.fillRect(0, 0, w, h);
+
+      history.stack = [];
+      history.index = -1;
+      pushHistory();
+
+      els.dropzone.style.display = "none";
+      els.canvasStage.classList.add("active");
+      els.runAiBtn.disabled = false;
+      els.compareBtn.disabled = false;
+      els.exportBtn.disabled = false;
+
+      renderComposite();
+      setStatus(`Loaded ${file.name} (${w}×${h})`, 0);
+    }
+
+    async function runSegmentation() {
+      if (!sourceBlob) return;
+      els.runAiBtn.disabled = true;
+      setStatus("Initializing AI model...", 5);
+
+      try {
+        const resultBlob = await imglyRemoveBackground(sourceBlob, {
+          model: els.modelSelect.value,
+          progress: (key, current, total) => {
+            const pct = total ? Math.round((current / total) * 85) : 35;
+            setStatus(`Downloading ${key}...`, pct);
+          },
+        });
+
+        setStatus("Extracting alpha mask...", 92);
+        const cutoutImg = await loadImageFromFile(resultBlob);
+
+        const tmp = document.createElement("canvas");
+        tmp.width = maskCanvas.width;
+        tmp.height = maskCanvas.height;
+        const tctx = tmp.getContext("2d");
+        tctx.drawImage(cutoutImg, 0, 0, tmp.width, tmp.height);
+
+        const rgba = tctx.getImageData(0, 0, tmp.width, tmp.height);
+        const maskData = maskCtx.createImageData(tmp.width, tmp.height);
+        for (let i = 0; i < rgba.data.length; i += 4) {
+          const a = rgba.data[i + 3];
+          maskData.data[i] = 255;
+          maskData.data[i + 1] = 255;
+          maskData.data[i + 2] = 255;
+          maskData.data[i + 3] = a;
+        }
+        maskCtx.putImageData(maskData, 0, 0);
+        pushHistory();
+        renderComposite();
+        setStatus("Background removed", 100);
+      } catch (err) {
+        console.error(err);
+        setStatus(`AI error: ${err.message || err}`, 0);
+      } finally {
+        els.runAiBtn.disabled = false;
+      }
+    }
+
+    function buildRefinedMask() {
+      const w = maskCanvas.width;
+      const h = maskCanvas.height;
+      const feather = parseFloat(els.featherRange.value);
+      const erode = parseFloat(els.erodeRange.value);
+
+      const refined = document.createElement("canvas");
+      refined.width = w;
+      refined.height = h;
+      const rctx = refined.getContext("2d");
+
+      // Edge shrink/expand via shadow offset/blur pass
+      if (erode !== 0) {
+        const tmp = document.createElement("canvas");
+        tmp.width = w;
+        tmp.height = h;
+        const tctx = tmp.getContext("2d");
+        const amt = Math.abs(erode);
+
+        if (erode > 0) {
+          // Shrink (erode) foreground slightly to remove halos
+          tctx.filter = `blur(${amt * 0.6}px)`;
+          tctx.drawImage(maskCanvas, 0, 0);
+          const d = tctx.getImageData(0, 0, w, h);
+          const thresh = Math.min(250, 128 + amt * 16);
+          for (let i = 3; i < d.data.length; i += 4) {
+            d.data[i] = d.data[i] >= thresh ? 255 : 0;
+          }
+          tctx.filter = "none";
+          tctx.putImageData(d, 0, 0);
+          rctx.drawImage(tmp, 0, 0);
+        } else {
+          // Expand (dilate)
+          rctx.filter = `blur(${amt * 0.7}px)`;
+          rctx.drawImage(maskCanvas, 0, 0);
+          rctx.filter = "none";
+        }
+      } else {
+        rctx.drawImage(maskCanvas, 0, 0);
+      }
+
+      if (feather > 0) {
+        const blurTmp = document.createElement("canvas");
+        blurTmp.width = w;
+        blurTmp.height = h;
+        const bctx = blurTmp.getContext("2d");
+        bctx.filter = `blur(${feather}px)`;
+        bctx.drawImage(refined, 0, 0);
+        return blurTmp;
+      }
+
+      return refined;
+    }
+
+    function renderComposite() {
+      const w = sourceCanvas.width;
+      const h = sourceCanvas.height;
+      if (!w || !h) return;
+
+      outCtx.clearRect(0, 0, w, h);
+
+      const bgType = els.bgType.value;
+      els.frame.classList.toggle("checker", bgType === "transparent");
+
+      if (bgType === "color") {
+        outCtx.fillStyle = els.bgColor.value;
+        outCtx.fillRect(0, 0, w, h);
+      } else if (bgType === "gradient") {
+        const grad = outCtx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, "#1e293b");
+        grad.addColorStop(0.5, "#334155");
+        grad.addColorStop(1, "#0f172a");
+        outCtx.fillStyle = grad;
+        outCtx.fillRect(0, 0, w, h);
+      } else if (bgType === "image" && hasBgImage) {
+        // Cover fit
+        const scale = Math.max(w / bgCanvas.width, h / bgCanvas.height);
+        const dw = bgCanvas.width * scale;
+        const dh = bgCanvas.height * scale;
+        outCtx.drawImage(bgCanvas, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      }
+
+      // Foreground layer masked by refined alpha
+      const fgCanvas = document.createElement("canvas");
+      fgCanvas.width = w;
+      fgCanvas.height = h;
+      const fctx = fgCanvas.getContext("2d");
+      fctx.drawImage(sourceCanvas, 0, 0);
+
+      const refinedMask = buildRefinedMask();
+      fctx.globalCompositeOperation = "destination-in";
+      fctx.drawImage(refinedMask, 0, 0);
+
+      outCtx.save();
+      outCtx.globalAlpha = parseFloat(els.opacityRange.value) / 100;
+      outCtx.drawImage(fgCanvas, 0, 0);
+      outCtx.restore();
+
+      updateSplitClip();
+    }
+
+    function updateSplitClip() {
+      const active = els.compareOverlay.classList.contains("active");
+      if (!active) return;
+      const pct = splitRatio * 100;
+      els.originalCanvas.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+      els.splitLine.style.left = `${pct}%`;
+      els.splitHandle.style.left = `${pct}%`;
+    }
+
+    function canvasPointFromEvent(e) {
+      const rect = els.outputCanvas.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * maskCanvas.width;
+      const y = ((e.clientY - rect.top) / rect.height) * maskCanvas.height;
+      return { x, y };
+    }
+
+    function paintMask(fromPt, toPt) {
+      const scale = maskCanvas.width / Math.max(1, els.outputCanvas.getBoundingClientRect().width);
+      const radius = (parseFloat(els.brushRange.value) * scale) / 2;
+
+      maskCtx.save();
+      maskCtx.lineCap = "round";
+      maskCtx.lineJoin = "round";
+      maskCtx.lineWidth = radius * 2;
+
+      if (activeTool === "erase") {
+        maskCtx.globalCompositeOperation = "destination-out";
+        maskCtx.strokeStyle = "rgba(0,0,0,1)";
+      } else {
+        maskCtx.globalCompositeOperation = "source-over";
+        maskCtx.strokeStyle = "rgba(255,255,255,1)";
+      }
+
+      maskCtx.beginPath();
+      maskCtx.moveTo(fromPt.x, fromPt.y);
+      maskCtx.lineTo(toPt.x, toPt.y);
+      maskCtx.stroke();
+      maskCtx.restore();
+
+      renderComposite();
+    }
+
+    // Events
+    els.fileInput.addEventListener("change", (e) => handleSourceFile(e.target.files[0]));
+    els.runAiBtn.addEventListener("click", runSegmentation);
+
+    ["dragenter", "dragover"].forEach((ev) => {
+      els.dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        els.dropzone.classList.add("dragover");
+      });
+    });
+    ["dragleave", "drop"].forEach((ev) => {
+      els.dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        els.dropzone.classList.remove("dragover");
+      });
+    });
+    els.dropzone.addEventListener("drop", (e) => {
+      const file = e.dataTransfer.files?.[0];
+      if (file) handleSourceFile(file);
+    });
+
+    els.undoBtn.addEventListener("click", () => {
+      if (history.index <= 0) return;
+      history.index--;
+      maskCtx.putImageData(history.stack[history.index], 0, 0);
+      syncHistoryButtons();
+      renderComposite();
+    });
+
+    els.redoBtn.addEventListener("click", () => {
+      if (history.index >= history.stack.length - 1) return;
+      history.index++;
+      maskCtx.putImageData(history.stack[history.index], 0, 0);
+      syncHistoryButtons();
+      renderComposite();
+    });
+
+    els.compareBtn.addEventListener("click", () => {
+      const next = !els.compareOverlay.classList.contains("active");
+      els.compareOverlay.classList.toggle("active", next);
+      els.compareBtn.classList.toggle("active", next);
+      updateSplitClip();
+    });
+
+    els.splitHandle.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      isDraggingSplit = true;
+      els.splitHandle.setPointerCapture(e.pointerId);
+    });
+    els.splitHandle.addEventListener("pointermove", (e) => {
+      if (!isDraggingSplit) return;
+      const rect = els.frame.getBoundingClientRect();
+      splitRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      updateSplitClip();
+    });
+    els.splitHandle.addEventListener("pointerup", () => { isDraggingSplit = false; });
+
+    document.querySelectorAll("[data-tool]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeTool = btn.dataset.tool;
+        document.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b === btn));
+      });
+    });
+
+    els.outputCanvas.addEventListener("pointerdown", (e) => {
+      if (activeTool === "none" || !sourceBlob) return;
+      isDrawing = true;
+      els.outputCanvas.setPointerCapture(e.pointerId);
+      lastPt = canvasPointFromEvent(e);
+      paintMask(lastPt, lastPt);
+    });
+    els.outputCanvas.addEventListener("pointermove", (e) => {
+      if (!isDrawing) return;
+      const pt = canvasPointFromEvent(e);
+      paintMask(lastPt, pt);
+      lastPt = pt;
+    });
+    els.outputCanvas.addEventListener("pointerup", () => {
+      if (!isDrawing) return;
+      isDrawing = false;
+      lastPt = null;
+      pushHistory();
+    });
+
+    const syncLabels = () => {
+      els.featherVal.textContent = `${els.featherRange.value}px`;
+      els.erodeVal.textContent = `${els.erodeRange.value}px`;
+      els.opacityVal.textContent = `${els.opacityRange.value}%`;
+      els.brushVal.textContent = `${els.brushRange.value}px`;
+      renderComposite();
+    };
+    [els.featherRange, els.erodeRange, els.opacityRange, els.brushRange].forEach((el) => {
+      el.addEventListener("input", syncLabels);
+    });
+
+    els.bgType.addEventListener("change", renderComposite);
+    els.bgColor.addEventListener("input", () => {
+      els.bgType.value = "color";
+      renderComposite();
+    });
+    document.querySelectorAll(".swatch").forEach((sw) => {
+      sw.addEventListener("click", () => {
+        els.bgColor.value = sw.dataset.bg;
+        els.bgType.value = "color";
+        renderComposite();
+      });
+    });
+
+    els.bgImageInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const img = await loadImageFromFile(file);
+      bgCanvas.width = img.naturalWidth;
+      bgCanvas.height = img.naturalHeight;
+      bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+      bgCtx.drawImage(img, 0, 0);
+      hasBgImage = true;
+      els.bgType.value = "image";
+      renderComposite();
+    });
+
+    els.exportBtn.addEventListener("click", () => {
+      const mime = els.exportFormat.value;
+      const quality = parseFloat(els.exportQuality.value);
+      const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+      const link = document.createElement("a");
+      link.download = `studiocut-output.${ext}`;
+      link.href = els.outputCanvas.toDataURL(mime, quality);
+      link.click();
+    });
+  </script>
+</body>
+</html>
